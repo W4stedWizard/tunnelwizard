@@ -2769,8 +2769,7 @@ open_host_key_verification_window() {
     local id=$1 host=${SSH_HOST[$1]} user=${SSH_USER[$1]}
     local identity=${IDENTITY[$1]} name=${LABEL[$1]}
     local encoded_host encoded_user encoded_identity encoded_name
-    local encoded_ssh_config=- pane_id verify_command
-    local wezterm_workdir cygpath_bin bash_win workdir_win
+    local encoded_ssh_config=- bash_win wezterm_workdir
 
     encoded_host=$(printf '%s' "$host" | base64 | tr -d '\r\n')
     encoded_user=$(printf '%s' "$user" | base64 | tr -d '\r\n')
@@ -2781,19 +2780,16 @@ open_host_key_verification_window() {
     fi
 
     if running_in_wezterm && command -v wezterm >/dev/null 2>&1; then
-        # Start WezTerm's configured default shell (often a login MSYS/MINGW
-        # shell on Windows), then send only a base64-argument command to it.
-        wezterm_workdir=$SCRIPT_DIR
-        if wezterm_workdir=$(to_windows_path "$wezterm_workdir"); then
-            if pane_id=$(spawn_wezterm wezterm --cwd "$wezterm_workdir" \
-                </dev/null 2>/dev/null); then
-                pane_id=${pane_id//$'\r'/}
-                verify_command='exec "$BASH" ./TW.sh --verify-host-key-base64 '
-                verify_command+="$encoded_host $encoded_user $encoded_identity $encoded_name --ssh-config-b64 $encoded_ssh_config"$'\n'
-                if wezterm cli send-text --pane-id "$pane_id" --no-paste \
-                    "$verify_command" >/dev/null 2>&1; then
-                    return 0
-                fi
+        # Run the verifier in Bash explicitly instead of typing a Bash command
+        # into WezTerm's configured default shell, which may be cmd.exe.
+        if bash_win=$(to_windows_path "$BASH") &&
+           wezterm_workdir=$(to_windows_path "$SCRIPT_DIR"); then
+            if spawn_wezterm wezterm --cwd "$wezterm_workdir" -- \
+                "$bash_win" ./TW.sh --verify-host-key-base64 \
+                "$encoded_host" "$encoded_user" "$encoded_identity" "$encoded_name" \
+                --ssh-config-b64 "$encoded_ssh_config" \
+                </dev/null >/dev/null 2>&1; then
+                return 0
             fi
         fi
         # A failed path conversion skips the WezTerm launch and continues to

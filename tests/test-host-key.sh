@@ -89,21 +89,29 @@ grep -Fq 'v   v   v   v   v' "$output" ||
 cat > "$tmp/bin/wezterm" <<'EOF'
 #!/usr/bin/env bash
 [[ ${1:-} == cli ]] || exit 1
-shift
-case "${1:-}" in
-    spawn)
-        printf '%s\n' "$*" > "$WEZTERM_SPAWN_ARGS"
-        printf 'test-pane-id\n'
-        ;;
-    send-text)
-        printf '%s\n' "$*" > "$WEZTERM_SEND_ARGS"
-        text=${@: -1}
-        printf '%s' "$text" > "$WEZTERM_COMMAND"
-        bash -c "$text" > "$WEZTERM_OUTPUT" 2>&1 <<< 'exit'
-        printf '%s\n' "$?" > "$WEZTERM_STATUS"
-        ;;
-    *) exit 1 ;;
-esac
+    shift
+    case "${1:-}" in
+        spawn)
+            printf '%s\n' "$*" > "$WEZTERM_SPAWN_ARGS"
+            shift
+            spawn_cwd=''
+            while (($#)); do
+                case "$1" in
+                    --new-window) shift ;;
+                    --domain-name) shift 2 ;;
+                    --cwd) spawn_cwd=$2; shift 2 ;;
+                    --) shift; break ;;
+                    *) exit 1 ;;
+                esac
+            done
+            [[ -n $spawn_cwd && $# -gt 0 ]] || exit 1
+            (cd "$spawn_cwd" && "$@") > "$WEZTERM_OUTPUT" 2>&1 <<< 'exit'
+            spawn_status=$?
+            printf 'test-pane-id\n'
+            exit "$spawn_status"
+            ;;
+        *) exit 1 ;;
+    esac
 EOF
 chmod +x "$tmp/bin/wezterm"
 running_in_wezterm() { return 0; }
@@ -119,19 +127,13 @@ SSH_CAPTURE="$tmp/wezterm-ssh-args"
 export SSH_CAPTURE
 WEZTERM_OUTPUT="$tmp/wezterm-output"
 export WEZTERM_OUTPUT
-WEZTERM_STATUS="$tmp/wezterm-status"
-export WEZTERM_STATUS
 WEZTERM_SPAWN_ARGS="$tmp/wezterm-spawn-args"
 export WEZTERM_SPAWN_ARGS
-WEZTERM_SEND_ARGS="$tmp/wezterm-send-args"
-export WEZTERM_SEND_ARGS
-WEZTERM_COMMAND="$tmp/wezterm-command"
-export WEZTERM_COMMAND
 PATH="$tmp/bin:$PATH" open_host_key_verification_window test-id ||
     fail 'WezTerm verification launcher did not start its command'
 if [[ ! -s "$SSH_CAPTURE" ]]; then
     cat "$WEZTERM_OUTPUT" >&2 || true
-    fail "WezTerm child exited before calling SSH (status $(cat "$WEZTERM_STATUS" 2>/dev/null || printf unknown))"
+    fail 'WezTerm child exited before calling SSH'
 fi
 printf '%s\n' -o BatchMode=no -i "$tmp/verify key" -l verify-user verify.example.invalid > "$tmp/wezterm-expected"
 cmp -s "$tmp/wezterm-expected" "$SSH_CAPTURE" ||
@@ -140,14 +142,9 @@ grep -Fq $'\033[1;38;2;249;239;255;48;2;78;45;112m  TunnelWizard · HOST KEY VER
     fail 'WezTerm verification window did not use the purple header theme'
 grep -Fq 'Type exit to close this verification window.' "$WEZTERM_OUTPUT" ||
     fail 'WezTerm verification session did not leave a visible shell prompt'
-grep -Fxq "spawn --new-window --cwd $root" "$WEZTERM_SPAWN_ARGS" ||
-    fail 'WezTerm did not create the popup in the TunnelWizard directory'
-expected_wezterm_command='exec "$BASH" ./TW.sh --verify-host-key-base64 '
-expected_wezterm_command+="$(encode 'verify.example.invalid') $(encode 'verify-user') $(encode "$tmp/verify key") $(encode 'Verify entry') --ssh-config-b64 -"
-grep -Fxq "$expected_wezterm_command" "$WEZTERM_COMMAND" ||
-    fail 'WezTerm did not send the expected verification command to its default shell'
-grep -Fq 'send-text --pane-id test-pane-id --no-paste' "$WEZTERM_SEND_ARGS" ||
-    fail 'WezTerm did not target the spawned pane when sending the verification command'
+expected_wezterm_spawn="spawn --new-window --cwd $root -- $BASH ./TW.sh --verify-host-key-base64 $(encode 'verify.example.invalid') $(encode 'verify-user') $(encode "$tmp/verify key") $(encode 'Verify entry') --ssh-config-b64 -"
+grep -Fxq "$expected_wezterm_spawn" "$WEZTERM_SPAWN_ARGS" ||
+    fail 'WezTerm did not start Bash directly with the host-key verification arguments'
 fi
 
 printf 'Host-key verification tests passed.\n'
