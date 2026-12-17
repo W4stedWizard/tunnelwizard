@@ -415,7 +415,8 @@ if ((VERIFY_HOST_KEY_MODE)); then
 fi
 
 CONNECT_TIMEOUT=10
-STARTUP_WAIT=1
+RETRY_STARTUP_WAIT=1
+INITIAL_STARTUP_WAIT=3
 
 declare -a TUNNEL_IDS=()
 declare -a PIDS=()
@@ -2377,7 +2378,7 @@ start_with_retry() {
             pid=${PIDS[-1]}
 
             # Retry check only; initial starts share a single grace period.
-            sleep "$STARTUP_WAIT"
+            sleep "$RETRY_STARTUP_WAIT"
             ((EXIT_REQUESTED)) && return
         fi
 
@@ -3480,7 +3481,7 @@ if ((${#TUNNEL_IDS[@]} > 0)); then
 
     render_dashboard
     # Early-exit check, not a remote-service health check.
-    sleep "$STARTUP_WAIT"
+    sleep "$INITIAL_STARTUP_WAIT"
     ((EXIT_REQUESTED)) && exit 130
 
     for id in "${TUNNEL_IDS[@]}"; do

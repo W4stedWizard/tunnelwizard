@@ -28,8 +28,12 @@ load_function read_key
 load_function start_with_retry
 load_function start_or_skip_startup_tunnel
 SCRIPT_DIR=$root
-
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# Keep initial startup settling distinct from the faster retry check.
+source <(awk '/^(RETRY_STARTUP_WAIT|INITIAL_STARTUP_WAIT)=/ { print }' "$root/TW.sh")
+[[ $RETRY_STARTUP_WAIT -eq 1 && $INITIAL_STARTUP_WAIT -eq 3 ]] ||
+    fail 'initial startup and retry waits are not independently configured'
+
 test_home=$(mktemp -d)
 trap 'rm -rf -- "$test_home"' EXIT
 custom="$test_home/custom ssh_config"
@@ -157,7 +161,7 @@ handle_ui_key && fail 'Alt+1 should not launch from aliases'
 retry_log_dir="$test_home/retry-logs"
 mkdir -p "$retry_log_dir"
 LOG_DIR=$retry_log_dir
-STARTUP_WAIT=0
+RETRY_STARTUP_WAIT=0
 EXIT_REQUESTED=0
 SKIP_ALL_STARTUP_RETRIES=0
 sleep() { :; }
