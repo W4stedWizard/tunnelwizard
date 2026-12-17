@@ -84,9 +84,13 @@ test_capture_file=$(command mktemp)
 trap 'rm -f -- "$test_capture_file"' EXIT
 RENDER_CAPTURE_FILE=$test_capture_file
 RENDER_CAPTURE_DISABLED=0
-render_file_test_row() { printf '  file row\n'; }
+file_capture_calls=0
+render_file_test_row() {
+    ((file_capture_calls += 1))
+    printf '  file row\n\n'
+}
 paint_row 3 render_file_test_row
-[[ "${ROW_CACHE[3]}" == ' file row' && ${ROW_SEEN[3]} == 1 ]] ||
+[[ "${ROW_CACHE[3]}" == ' file row' && ${ROW_SEEN[3]} == 1 && $file_capture_calls -eq 1 ]] ||
     fail 'capture-file row was not shifted left by exactly one column'
 [[ $RENDER_CAPTURE_FILE == "$test_capture_file" && $RENDER_CAPTURE_DISABLED -eq 0 ]] ||
     fail 'successful capture-file rendering unexpectedly disabled capture'
@@ -98,6 +102,10 @@ trap - EXIT
 shifted_ansi_row=$(shift_ui_line_left $'\033[1m  styled row\033[0m')
 [[ $shifted_ansi_row == $'\033[1m styled row\033[0m' ]] ||
     fail 'left shift did not preserve leading ANSI styling'
+shifted_ansi_row=$'\033[1m  styled row\033[0m'
+shift_ui_line_left "$shifted_ansi_row" shifted_ansi_row
+[[ $shifted_ansi_row == $'\033[1m styled row\033[0m' ]] ||
+    fail 'in-place left shift did not preserve leading ANSI styling'
 
 for render_footer in \
     render_global_controls \

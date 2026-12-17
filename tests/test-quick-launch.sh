@@ -192,6 +192,32 @@ start_or_skip_startup_tunnel failed 802
 [[ ${STATUS[healthy]} == RUNNING && ${STATUS[failed]} == SKIPPED &&
    -z ${PID_TO_TUNNEL[802]:-} ]] ||
     fail 'skip-all incorrectly stopped a healthy tunnel or left a failed tunnel uncollected'
+
+# Startup defers healthy per-tunnel redraws so the final screen paints their
+# RUNNING statuses together, while callers using the default still redraw.
+SKIP_ALL_STARTUP_RETRIES=0
+PIDS=(901 902 903)
+STATUS[first-startup]=STARTING
+STATUS[second-startup]=STARTING
+STATUS[immediate]=STARTING
+dashboard_renders=0
+render_dashboard() { ((dashboard_renders += 1)); }
+kill() {
+    [[ ${1:-} == -0 && ( ${2:-} == 901 || ${2:-} == 902 || ${2:-} == 903 ) ]]
+}
+start_or_skip_startup_tunnel first-startup 901 yes
+start_or_skip_startup_tunnel second-startup 902 yes
+[[ $dashboard_renders -eq 0 && ${STATUS[first-startup]} == RUNNING &&
+   ${STATUS[second-startup]} == RUNNING ]] ||
+    fail 'healthy startup checks did not defer their dashboard renders'
+render_dashboard
+[[ $dashboard_renders -eq 1 ]] || fail 'batched startup did not render once after status updates'
+start_or_skip_startup_tunnel immediate 903
+[[ $dashboard_renders -eq 2 && ${STATUS[immediate]} == RUNNING ]] ||
+    fail 'default startup status update did not render immediately'
+render_dashboard() { :; }
+kill() { [[ ${1:-} == -0 && ${2:-} == 801 ]]; }
+
 parse_cli_args --run-command-base64 ZWNobyBoZWxsbw==
 [[ $COMMAND_MODE -eq 1 && $COMMAND_B64 == ZWNobyBoZWxsbw== ]] || fail 'command transport not parsed'
 if parse_cli_args --run-command-base64 ZWNobyBoZWxsbw== --ssh-config x 2>/dev/null; then

@@ -994,7 +994,7 @@ begin_screen() {
 }
 
 shift_ui_line_left() {
-    local content=$1 prefix='' remainder=$1 sequence
+    local target=${2:-} prefix='' remainder=$1 sequence result
 
     # Keep any leading SGR styling attached while reducing the standard
     # two-column UI indent to one column.
@@ -1005,7 +1005,14 @@ shift_ui_line_left() {
     done
 
     [[ "$remainder" == '  '* ]] && remainder=${remainder:1}
-    printf '%s%s' "$prefix" "$remainder"
+    result=$prefix$remainder
+    if [[ -n "$target" ]]; then
+        # printf -v updates the caller's local variable without a command
+        # substitution (and therefore without a Bash subshell) per painted row.
+        printf -v "$target" '%s' "$result"
+    else
+        printf '%s' "$result"
+    fi
 }
 
 paint_row() {
@@ -1015,7 +1022,12 @@ paint_row() {
     if [[ -n "$RENDER_CAPTURE_FILE" && -f "$RENDER_CAPTURE_FILE" &&
           -w "$RENDER_CAPTURE_FILE" ]]; then
         "$@" >"$RENDER_CAPTURE_FILE" || render_status=$?
-        content=$(<"$RENDER_CAPTURE_FILE")
+        # Read the single rendered row in this shell; command substitution
+        # here would add another subshell for every row on every render.
+        IFS= read -r -d '' content <"$RENDER_CAPTURE_FILE" || true
+        while [[ "$content" == *$'\n' ]]; do
+            content=${content%$'\n'}
+        done
     else
         if [[ -n "$RENDER_CAPTURE_FILE" ]]; then
             rm -f -- "$RENDER_CAPTURE_FILE" 2>/dev/null || true
@@ -1031,7 +1043,7 @@ paint_row() {
     # The centered wizard-hat decoration keeps its exact center; shift the
     # rest of the UI (body and fixed-footer rows) one column left.
     if [[ "$renderer" != render_dashboard_hat_line ]]; then
-        content=$(shift_ui_line_left "$content")
+        shift_ui_line_left "$content" content
     fi
     ROW_SEEN[$row]=1
 
@@ -2351,7 +2363,8 @@ classify_host_key_failure() {
 
 start_with_retry() {
     local id=$1
-    local pid=${2:-} index answer error_line host_key_failure
+    local pid=${2:-} defer_success_render=${3:-no}
+    local index answer error_line host_key_failure
 
     while true; do
         ((EXIT_REQUESTED)) && return
@@ -2370,7 +2383,7 @@ start_with_retry() {
 
         if kill -0 "$pid" 2>/dev/null; then
             STATUS["$id"]="RUNNING"
-            render_dashboard
+            [[ "$defer_success_render" == yes ]] || render_dashboard
             return
         fi
 
@@ -2444,7 +2457,7 @@ start_with_retry() {
 }
 
 start_or_skip_startup_tunnel() {
-    local id=$1 pid=$2 index
+    local id=$1 pid=$2 defer_success_render=${3:-no} index
 
     if ((SKIP_ALL_STARTUP_RETRIES)); then
         if kill -0 "$pid" 2>/dev/null; then
@@ -2461,11 +2474,11 @@ start_or_skip_startup_tunnel() {
             unset "PID_TO_TUNNEL[$pid]"
             STATUS["$id"]="SKIPPED"
         fi
-        render_dashboard
+        [[ "$defer_success_render" == yes ]] || render_dashboard
         return
     fi
 
-    start_with_retry "$id" "$pid"
+    start_with_retry "$id" "$pid" "$defer_success_render"
 }
 
 poll_tunnel_processes() {
@@ -3471,7 +3484,9 @@ if ((${#TUNNEL_IDS[@]} > 0)); then
     ((EXIT_REQUESTED)) && exit 130
 
     for id in "${TUNNEL_IDS[@]}"; do
-        start_or_skip_startup_tunnel "$id" "${STARTUP_PIDS[$id]}"
+        # Healthy status changes are shown together by the render_screen after
+        # this loop; failures still redraw immediately to present retry prompts.
+        start_or_skip_startup_tunnel "$id" "${STARTUP_PIDS[$id]}" yes
         ((EXIT_REQUESTED)) && exit 130
     done
 fi
