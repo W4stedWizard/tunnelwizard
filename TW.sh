@@ -339,6 +339,10 @@ if ((LOCAL_SHELL_MODE)); then
             ;;
     esac
 
+    # N's interactive shell starts in the user's home directory regardless of
+    # the terminal launcher or the wizard's own working directory.
+    cd -- "$HOME" || exit 1
+
     # The WezTerm CLI client's stdio can be detached from the spawned pane.
     # Reattach the interactive shell to its controlling terminal so it doesn't
     # immediately see EOF and close the new window.
@@ -2613,7 +2617,7 @@ open_shell_window() {
             :
         elif spawn_wezterm "$wezterm_bin" --cwd "$workdir_win" -- \
             "$bash_bin" -c \
-            'printf "\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\007" "$2"; if [[ "$4" == 1 && ( ! -f "$3" || ! -r "$3" ) ]]; then echo "SSH config is no longer readable: $3" >&2; exit 1; fi; if [[ -f "$3" ]]; then exec ssh -F "$3" "$1"; else exec ssh "$1"; fi' \
+            'printf "\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\007\033]1337;SetUserVar=SSH_WIZARD_SAVED_SHELL=MQ==\007" "$2"; if [[ "$4" == 1 && ( ! -f "$3" || ! -r "$3" ) ]]; then echo "SSH config is no longer readable: $3" >&2; exit 1; fi; if [[ -f "$3" ]]; then exec ssh -F "$3" "$1"; else exec ssh "$1"; fi' \
             wizard-shell "$target" "$encoded_title" "$SSH_CONFIG_FILE" "$SSH_CONFIG_EXPLICIT" \
             </dev/null >/dev/null 2>&1; then
             MESSAGE="Opened '$name' in new window."
@@ -2704,14 +2708,15 @@ open_local_shell_window() {
     if running_in_wezterm && command -v wezterm >/dev/null 2>&1; then
         wezterm_bin=$(command -v wezterm)
         bash_bin=$BASH
-        wezterm_workdir=$SCRIPT_DIR
+        wezterm_workdir=$HOME
         if bash_bin=$(to_windows_path "$bash_bin") &&
-           wezterm_workdir=$(to_windows_path "$SCRIPT_DIR"); then
+           wezterm_workdir=$(to_windows_path "$HOME"); then
             # Run startup code through Bash -c instead of typing it into the
             # pane; this keeps the command and the OSC title update invisible.
-            local_shell_command="printf '\\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\\007' '$encoded_title'; exec \"\$BASH\" ./TW.sh --local-shell --ssh-config-b64 $encoded_ssh_config"
+            local_shell_command="printf '\\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\\007' '$encoded_title'; exec \"\$BASH\" \"\$1\" --local-shell --ssh-config-b64 $encoded_ssh_config"
             if pane_id=$(spawn_wezterm "$wezterm_bin" --cwd "$wezterm_workdir" -- \
-                "$bash_bin" -i -c "$local_shell_command" </dev/null 2>/dev/null); then
+                "$bash_bin" -i -c "$local_shell_command" wizard-local-shell "$SCRIPT_PATH" \
+                </dev/null 2>/dev/null); then
                 pane_id=${pane_id//$'\r'/}
                 # The user variable drives tunnels.lua's window-title hook;
                 # the explicit tab title covers configurations with a tab bar.

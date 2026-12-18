@@ -268,14 +268,27 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 export PATH="$test_home/bin:$PATH" WEZTERM_PANE=mock \
     WEZTERM_SPAWN_LOG="$wezterm_spawn_log" WEZTERM_TITLE_LOG="$wezterm_title_log"
+load_function open_shell_window # Replace the dispatch stub with the real launcher.
+SHELL_NAMES=('Mnemosyne SSH')
+SHELL_TARGETS=('mnemosyne-via-licdb')
+open_shell_window 0 || fail 'saved SSH shell did not launch in WezTerm'
+saved_shell_spawn_args=()
+while IFS= read -r -d '' arg; do saved_shell_spawn_args+=("$arg"); done <"$wezterm_spawn_log"
+encoded_saved_title=$(printf '%s' 'Mnemosyne SSH' | base64 | tr -d '\r\n')
+[[ " ${saved_shell_spawn_args[*]} " == *" wizard-shell mnemosyne-via-licdb $encoded_saved_title "* &&
+   " ${saved_shell_spawn_args[*]} " == *'SetUserVar=SSH_WIZARD_SAVED_SHELL=MQ=='* ]] ||
+    fail 'saved SSH shell did not pin its configured display name'
+: >"$wezterm_spawn_log"
 open_local_shell_window || fail 'N did not launch a local shell in WezTerm'
 unset WEZTERM_PANE
 wezterm_spawn_args=()
 while IFS= read -r -d '' arg; do wezterm_spawn_args+=("$arg"); done <"$wezterm_spawn_log"
-expected_local_shell_command="printf '\\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\\007' '$encoded_bash_title'; exec \"\$BASH\" ./TW.sh --local-shell --ssh-config-b64 $encoded_custom"
-[[ " ${wezterm_spawn_args[*]} " == *" --cwd $root "* &&
-   " ${wezterm_spawn_args[*]} " == *" -- $expected_bash -i -c $expected_local_shell_command"* ]] ||
-    fail 'WezTerm N launcher lost the project root, interactive shell, or selected SSH config'
+expected_local_shell_command="printf '\\033]1337;SetUserVar=SSH_WIZARD_TITLE=%s\\007' '$encoded_bash_title'; exec \"\$BASH\" \"\$1\" --local-shell --ssh-config-b64 $encoded_custom"
+[[ " ${wezterm_spawn_args[*]} " == *" --cwd $test_home "* &&
+   " ${wezterm_spawn_args[*]} " == *" -- $expected_bash -i -c $expected_local_shell_command wizard-local-shell $root/TW.sh"* ]] ||
+    fail 'WezTerm N launcher lost the home directory, script path, interactive shell, or selected SSH config'
+[[ " ${wezterm_spawn_args[*]} " != *'SSH_WIZARD_SAVED_SHELL'* ]] ||
+    fail 'N shell was incorrectly marked as a fixed-title saved SSH shell'
 [[ " ${wezterm_spawn_args[*]} " != *"--domain-name "* ]] ||
     fail 'WezTerm N launcher requested a domain on a non-Windows shell'
 wezterm_titles=()
@@ -287,8 +300,8 @@ while IFS= read -r -d '' arg; do wezterm_titles+=("$arg"); done <"$wezterm_title
 
 # Simulate Git Bash on Linux for the WezTerm N path; the in-process cygpath
 # maps the real bash executable to the mock Windows launcher and rewrites the
-# project root into fake Windows drive form.
-fake_root_win="C:${root//\//\\}"
+# home directory into fake Windows drive form.
+fake_home_win="C:${test_home//\//\\}"
 fake_bash_win="C:${expected_bash//\//\\}"
 wsl_bash_log="$test_home/wsl-bash-args"
 mkdir -p "$test_home/windows-bin"
@@ -301,14 +314,14 @@ chmod +x "$test_home/windows-bin/bash"
 cat >"$test_home/bin/cygpath" <<'EOF'
 #!/bin/sh
 [ "$1" = -w ] || exit 1
-if [ "$2" = "$BASH_PATH" ]; then printf '%s\n' "$FAKE_BASH_EXE"; else printf '%s\n' "$FAKE_ROOT_WIN"; fi
+if [ "$2" = "$BASH_PATH" ]; then printf '%s\n' "$FAKE_BASH_EXE"; else printf '%s\n' "$FAKE_HOME_WIN"; fi
 EOF
 chmod +x "$test_home/bin/cygpath"
 uname() { printf 'MINGW64_NT-10.0\n'; }
 export -f uname
 export WEZTERM_PANE=mock
 : >"$wezterm_spawn_log"
-BASH_PATH="$expected_bash" FAKE_BASH_EXE="$fake_bash_win" FAKE_ROOT_WIN="$fake_root_win" \
+BASH_PATH="$expected_bash" FAKE_BASH_EXE="$fake_bash_win" FAKE_HOME_WIN="$fake_home_win" \
 WSL_BASH_ARGS_LOG="$wsl_bash_log" PATH="$test_home/windows-bin:$test_home/bin:$PATH" \
     open_local_shell_window || fail 'N did not launch a local shell in WezTerm on Git Bash'
 unset -f uname
@@ -316,14 +329,14 @@ unset WEZTERM_PANE
 [[ ! -e "$wsl_bash_log" ]] || fail 'N used the WSL bash shim instead of the running Git Bash'
 wezterm_spawn_args=()
 while IFS= read -r -d '' arg; do wezterm_spawn_args+=("$arg"); done <"$wezterm_spawn_log"
-[[ " ${wezterm_spawn_args[*]} " == *" --cwd $fake_root_win "* &&
-   " ${wezterm_spawn_args[*]} " == *" -- $fake_bash_win -i "* &&
-   " ${wezterm_spawn_args[*]} " == *" --domain-name local "* ]] ||
-    fail 'WezTerm N launcher did not use the Windows-form bash, cwd, and local domain on Git Bash'
+[[ " ${wezterm_spawn_args[*]} " == *" --cwd $fake_home_win "* &&
+    " ${wezterm_spawn_args[*]} " == *" -- $fake_bash_win -i "* &&
+    " ${wezterm_spawn_args[*]} " == *" --domain-name local "* ]] ||
+    fail 'WezTerm N launcher did not use the Windows-form bash, home cwd, and local domain on Git Bash'
 [[ " ${wezterm_spawn_args[*]} " != *" $root "* &&
    " ${wezterm_spawn_args[*]} " != *" $expected_bash "* ]] ||
     fail 'WezTerm N launcher passed unconverted POSIX paths on Git Bash'
-[[ " ${wezterm_spawn_args[*]} " == *" -- $fake_bash_win -i -c $expected_local_shell_command"* ]] ||
+[[ " ${wezterm_spawn_args[*]} " == *" -- $fake_bash_win -i -c $expected_local_shell_command wizard-local-shell $root/TW.sh"* ]] ||
     fail 'WezTerm N launcher lost the selected SSH config in its Git Bash startup command'
 
 # A failing or missing cygpath must make N fall through without spawning a
@@ -385,6 +398,12 @@ HOME="$test_home" PATH="$test_home/bin:$PATH" SSH_ARGS_LOG="$ssh_args_log" \
     2>/dev/null <<< 'ssh test.example.invalid; exit' >/dev/null
 [[ $(cat "$ssh_args_log") == $'-F\n'"$custom"$'\ntest.example.invalid' ]] ||
     fail 'interactive local-shell ssh function did not pass the selected -F config'
+local_shell_cwd_output="$test_home/local-shell-cwd"
+HOME="$test_home" PATH="$test_home/bin:$PATH" \
+    bash "$root/TW.sh" --local-shell --ssh-config-b64 "$encoded_custom" \
+    2>/dev/null <<< 'pwd; exit' >"$local_shell_cwd_output"
+grep -Fxq -- "$test_home" "$local_shell_cwd_output" ||
+    fail 'N local shell did not start in the home directory'
 
 # The N window can inherit a Windows PATH that omits Git Bash's utility
 # directory. TW.sh must restore the running Bash's own bin directory before

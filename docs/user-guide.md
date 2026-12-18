@@ -284,8 +284,8 @@ TunnelWizard-managed block, preserving the rest of `~/.bashrc`.
 The wizard detects whether it is running inside WezTerm.
 
 - **Inside WezTerm:** it uses `wezterm cli spawn --new-window`; saved SSH
-  shells retain their existing WezTerm-specific title variable. The `wezterm`
-  command must be available in Bash's `PATH`.
+  shells keep `✦` followed by their configured display name as the window
+  title. The `wezterm` command must be available in Bash's `PATH`.
 - **Outside WezTerm on Windows:** it launches Git Bash as a new console
   application through PowerShell. Windows chooses the window according to
   its configured default console terminal host.
@@ -300,8 +300,9 @@ ends. Local commands run under interactive Bash and the new window waits for
 Enter after the command exits so output remains visible.
 
 Press `N` on the dashboard to open a local interactive shell whose `ssh`
-command uses the selected TunnelWizard SSH config. This works with the
-available terminal launchers on each supported platform; if no new-window
+command uses the selected TunnelWizard SSH config. It starts in your home
+directory (`~`). This works with the available terminal launchers on each
+supported platform; if no new-window
 launcher is available, TunnelWizard reports that rather than replacing the
 active dashboard. On Windows/Git Bash the new shell is launched from the
 Windows Bash executable path (rather than re-executing an MSYS `/bin/bash`
@@ -317,9 +318,10 @@ A custom WezTerm Lua config is optional. If you use one, you can keep
 `tunnels.lua` in the project folder and pass it with `--config-file`.
 Otherwise, omit that option to use your normal WezTerm configuration.
 
-With the included config, TunnelWizard-created shell windows keep the `✦`
-prefix while following the active pane's reported title—for example, an
-application title of `OpenCode` appears as `✦ OpenCode`. This uses WezTerm's
+With the included config, saved SSH shells keep `✦` and their configured
+display name as the window title. Shells opened with `N` keep the `✦` prefix
+while following the active pane's reported title—for example, an application title of
+`OpenCode` appears as `✦ OpenCode`. This uses WezTerm's
 [`format-window-title` hook](https://wezterm.org/config/lua/window-events/format-window-title.html);
 if you use your own config instead, include the same hook there to get live
 title formatting.

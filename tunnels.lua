@@ -13,10 +13,18 @@ local function wizard_window_title(pane)
     return 'TW✦ TunnelWizard'
   end
 
-  -- Keep the dashboard's own title, but let app-reported OSC titles update
-  -- TunnelWizard-launched shells while retaining the brand prefix.
+  -- The dashboard keeps its own title regardless of pane title changes.
   if launch_title:sub(1, #dashboard_title_prefix) == dashboard_title_prefix then
     return launch_title
+  end
+
+  -- Saved SSH entries keep their configured name even if SSH or a remote
+  -- application changes the pane title. N's local shell remains dynamic.
+  if vars.SSH_WIZARD_SAVED_SHELL == '1' then
+    if launch_title:sub(1, #star_prefix) == star_prefix then
+      return launch_title
+    end
+    return star_prefix .. launch_title
   end
 
   local title = pane.title or ''
