@@ -329,6 +329,14 @@ if ((LOCAL_SHELL_MODE)); then
         fi
     }
     export -f ssh
+    scp() {
+        if [[ "$WIZARD_SSH_CONFIG_ENABLED" == 1 ]]; then
+            command scp -F "$WIZARD_SSH_CONFIG_FILE" "$@"
+        else
+            command scp "$@"
+        fi
+    }
+    export -f scp
 
     # Reuse the Bash executable that started TunnelWizard. On Windows, PATH
     # may resolve `bash` to the WSL launcher rather than the current shell.

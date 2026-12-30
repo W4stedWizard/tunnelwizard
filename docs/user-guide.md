@@ -299,14 +299,15 @@ session or local command in the wizard's current window and returns when it
 ends. Local commands run under interactive Bash and the new window waits for
 Enter after the command exits so output remains visible.
 
-Press `N` on the dashboard to open a local interactive shell whose `ssh`
-command uses the selected TunnelWizard SSH config. It starts in your home
-directory (`~`). This works with the available terminal launchers on each
-supported platform; if no new-window
-launcher is available, TunnelWizard reports that rather than replacing the
-active dashboard. On Windows/Git Bash the new shell is launched from the
-Windows Bash executable path (rather than re-executing an MSYS `/bin/bash`
-path); exit that shell to close the new window.
+Press `N` on the dashboard to open a local interactive shell whose `ssh` and
+`scp` commands use the selected TunnelWizard SSH config. This allows both
+commands to use its host aliases and connection settings, such as `ProxyJump`.
+The shell starts in your home directory (`~`). This works with the available
+terminal launchers on each supported platform; if no new-window launcher is
+available, TunnelWizard reports that rather than replacing the active
+dashboard. On Windows/Git Bash the new shell is launched from the Windows Bash
+executable path (rather than re-executing an MSYS `/bin/bash` path); exit that
+shell to close the new window.
 
 WezTerm's own `Ctrl+Shift+N` new-window shortcut does not inherit the SSH config
 selected by a running TunnelWizard session. Use TunnelWizard's `N` shortcut

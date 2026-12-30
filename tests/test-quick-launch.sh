@@ -391,13 +391,24 @@ cat >"$test_home/bin/ssh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$SSH_ARGS_LOG"
 EOF
+cat >"$test_home/bin/scp" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >"$SCP_ARGS_LOG"
+EOF
 chmod +x "$test_home/bin/ssh"
+chmod +x "$test_home/bin/scp"
 ssh_args_log="$test_home/ssh-args"
 HOME="$test_home" PATH="$test_home/bin:$PATH" SSH_ARGS_LOG="$ssh_args_log" \
     bash "$root/TW.sh" --local-shell --ssh-config-b64 "$encoded_custom" \
     2>/dev/null <<< 'ssh test.example.invalid; exit' >/dev/null
 [[ $(cat "$ssh_args_log") == $'-F\n'"$custom"$'\ntest.example.invalid' ]] ||
     fail 'interactive local-shell ssh function did not pass the selected -F config'
+scp_args_log="$test_home/scp-args"
+HOME="$test_home" PATH="$test_home/bin:$PATH" SCP_ARGS_LOG="$scp_args_log" \
+    bash "$root/TW.sh" --local-shell --ssh-config-b64 "$encoded_custom" \
+    2>/dev/null <<< 'scp install.sh ansible-epimetheus:/root/; exit' >/dev/null
+[[ $(cat "$scp_args_log") == $'-F\n'"$custom"$'\ninstall.sh\nansible-epimetheus:/root/' ]] ||
+    fail 'interactive local-shell scp function did not pass the selected -F config'
 local_shell_cwd_output="$test_home/local-shell-cwd"
 HOME="$test_home" PATH="$test_home/bin:$PATH" \
     bash "$root/TW.sh" --local-shell --ssh-config-b64 "$encoded_custom" \
